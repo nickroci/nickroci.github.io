@@ -1,0 +1,69 @@
+from html import escape as esc
+from pathlib import Path
+from subprocess import check_output
+import json, re
+
+base = 'https://nickroci.github.io/'
+out = Path('public')
+out.mkdir(exist_ok=True)
+repos = {}
+page = 1
+while True:
+    batch = json.loads(check_output(['curl','-fsSL','--retry','3',
+        f'https://api.github.com/users/nickroci/repos?type=owner&per_page=100&page={page}']))
+    for r in batch:
+        if r['visibility']=='public' and not r['private'] and r['owner']['login']=='nickroci':
+            name = r['name']
+            assert re.fullmatch(r'[A-Za-z0-9_.-]+', name) and name not in ('.','..')
+            repos[name] = r
+    if len(batch)<100:
+        break
+    page += 1
+assert repos.pop('nickroci.github.io')
+fallback = {
+ 'TurboGears2Frozen':'A Python dependency package for consistent TurboGears 2 installations across projects.',
+ 'tgext.djangoforms':'An extension for using Django forms in TurboGears applications.',
+ 'esp32-s2-sunset':'A CircuitPython project for the ESP32-S2 using Wi-Fi, a real-time clock and sleep alarms.',
+}
+urls = [base]
+def render(path, title, summary, body):
+    folder = out / path
+    folder.mkdir(parents=True,exist_ok=True)
+    (folder/'index.html').write_text(f"""<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{esc(title)} · Nicholas Holden</title><link rel="canonical" href="{base}{path}">
+<meta name="description" content="{esc(summary)}"><link rel="stylesheet" href="/style.css">
+<header><a href="/">Nicholas Holden</a><a href="https://github.com/nickroci">GitHub ↗</a></header>
+<main>{body}</main><footer><a href="https://github.com/nickroci/nickroci.github.io">Directory source ↗</a> · Updated daily</footer></html>""")
+
+rows = []
+for name,r in sorted(repos.items(),key=lambda item:item[1]['pushed_at'],reverse=True):
+    path = 'owf-research/' if name=='owf-research' and r['has_pages'] else f'projects/{name}/'
+    urls.append(base+path)
+    desc = r['description']
+    if not desc or desc==name:
+        desc = fallback.get(name, f'Public GitHub repository for {name}.')
+    info = ' · '.join(filter(None,['Fork' if r['fork'] else 'Project',r['language'],'Archived' if r['archived'] else '',r['pushed_at'][:10]]))
+    rows.append(f'<article><small>{esc(info)}</small><h2><a href="/{path}">{name} →</a></h2><p>{esc(desc)}</p></article>')
+    if path.startswith('projects/'):
+        url = 'https://github.com/nickroci/'+name
+        topics = ' · '.join(map(esc,r['topics']))
+        render(path,name,desc,f"""<a href="/">← All projects</a><h1>{name}</h1><p>{esc(desc)}</p>
+        <p><small>{topics}</small></p><article>{'Fork' if r['fork'] else 'Repository'} · Last push {r['pushed_at'][:10]} · Created {r['created_at'][:10]}
+        <p>{esc(r['language'] or 'Source')} · {r['stargazers_count']} stars · {r['forks_count']} forks</p>
+        <a href="{url}">View repository ↗</a> &nbsp; <a href="{url}/commits">Commit history ↗</a></article>""")
+summary = 'Public repositories and forks by Nicholas Holden, covering formal proofs in Lean, coding agents, web development and embedded systems.'
+render('', 'Projects and research',summary,f"""<small>Public repositories / {len(rows):02}</small>
+<h1>Projects and research</h1><p>Formal proofs, coding tools and experiments, ordered by latest push.</p>
+<input type="search" aria-label="Filter projects" placeholder="Filter by project, language or topic">
+<section>{''.join(rows)}</section><p id="empty" hidden>No matching projects.</p>
+<script>document.querySelector('input').oninput=function(){{
+for(const row of document.querySelectorAll('article'))row.hidden=!row.textContent.toLowerCase().includes(this.value.trim().toLowerCase());
+document.getElementById('empty').hidden=!!document.querySelector('article:not([hidden])');
+}}</script>""")
+(out/'style.css').write_text(Path('style.css').read_text())
+(out/'sitemap.xml').write_text('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(f'<url><loc>{u}</loc></url>' for u in urls)+'</urlset>')
+(out/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {base}sitemap.xml\n')
+file='googled1fee0610591f5b1.html'
+(out/file).write_text('google-site-verification: '+file)
+print(len(rows),'public projects')

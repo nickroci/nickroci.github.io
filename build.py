@@ -1,3 +1,4 @@
+from readmes import readme
 from html import escape as esc
 from pathlib import Path
 from subprocess import check_output
@@ -38,15 +39,21 @@ def render(path, title, summary, body):
 
 rows = []
 for name,r in sorted(repos.items(),key=lambda item:item[1]['pushed_at'],reverse=True):
-    path = 'owf-research/' if name=='owf-research' and r['has_pages'] else f'projects/{name}/'
+    path = 'owf-research/' if name=='owf-research' else f'projects/{name}/'
     urls.append(base+path)
     desc = r['description']
     if not desc or desc==name:
         desc = fallback.get(name, f'Public GitHub repository for {name}.')
     info = ' · '.join(filter(None,['Fork' if r['fork'] else 'Project',r['language'],'Archived' if r['archived'] else '',r['pushed_at'][:10]]))
     rows.append(f'<article><small>{esc(info)}</small><h2><a href="/{path}">{name} →</a></h2><p>{esc(desc)}</p></article>')
-    if path.startswith('projects/'):
-        url = 'https://github.com/nickroci/'+name
+    url = 'https://github.com/nickroci/'+name
+    content = readme(r)
+    print(name, 'README' if content else 'summary')
+    if content:
+        render(path,name,desc,f'''<nav><a href="/">← All projects</a>
+        <a href="{url}">{name} on GitHub ↗</a></nav>
+        <div class="readme">{content}</div>''')
+    else:
         topics = ' · '.join(map(esc,r['topics']))
         render(path,name,desc,f"""<a href="/">← All projects</a><h1>{name}</h1><p>{esc(desc)}</p>
         <p><small>{topics}</small></p><article>{'Fork' if r['fork'] else 'Repository'} · Last push {r['pushed_at'][:10]} · Created {r['created_at'][:10]}
@@ -67,3 +74,8 @@ document.getElementById('empty').hidden=!!document.querySelector('article:not([h
 file='googled1fee0610591f5b1.html'
 (out/file).write_text('google-site-verification: '+file)
 print(len(rows),'public projects')
+
+if 'owf-research' in repos:
+    owf = out/'owf-research'
+    (owf/file).write_bytes((out/file).read_bytes())
+    (owf/'sitemap.xml').write_text('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+base+'owf-research/</loc></url></urlset>')

@@ -27,6 +27,9 @@ fallback = {
  'esp32-s2-sunset':'A CircuitPython project for the ESP32-S2 using Wi-Fi, a real-time clock and sleep alarms.',
 }
 urls = [base]
+FEATURED = 'owf-research'
+TITLES = {FEATURED: 'owf-research: one-way functions and provability in True₀, in Lean 4'}
+PAPERS = f'https://github.com/nickroci/{FEATURED}/tree/main/papers'
 def render(path, title, summary, body):
     folder = out / path
     folder.mkdir(parents=True,exist_ok=True)
@@ -38,21 +41,25 @@ def render(path, title, summary, body):
 <main>{body}</main><footer><a href="https://github.com/nickroci/nickroci.github.io">Directory source ↗</a> · Updated daily</footer></html>""")
 
 rows = []
-for name,r in sorted(repos.items(),key=lambda item:item[1]['pushed_at'],reverse=True):
+for name,r in sorted(repos.items(),key=lambda item:(item[0]==FEATURED,item[1]['pushed_at']),reverse=True):
     path = 'owf-research/' if name=='owf-research' else f'projects/{name}/'
     urls.append(base+path)
     desc = r['description']
     if not desc or desc==name:
         desc = fallback.get(name, f'Public GitHub repository for {name}.')
-    info = ' · '.join(filter(None,['Fork' if r['fork'] else 'Project',r['language'],'Archived' if r['archived'] else '',r['pushed_at'][:10]]))
-    rows.append(f'<article><small>{esc(info)}</small><h2><a href="/{path}">{name} →</a></h2><p>{esc(desc)}</p></article>')
+    title = TITLES.get(name, name)
+    papers = f'<p><a href="{PAPERS}">Research papers ↗</a></p>' if name==FEATURED else ''
+    info = ' · '.join(filter(None,['Featured' if name==FEATURED else '','Fork' if r['fork'] else 'Project',r['language'],'Archived' if r['archived'] else '',r['pushed_at'][:10]]))
+    rows.append(f'<article><small>{esc(info)}</small><h2><a href="/{path}">{esc(title)} →</a></h2><p>{esc(desc)}</p>{papers}</article>')
     url = 'https://github.com/nickroci/'+name
     content = readme(r)
     print(name, 'README' if content else 'summary')
     if content:
-        render(path,name,desc,f'''<nav><a href="/">← All projects</a>
+        callout = f'''<aside><small>Start here</small><h2><a href="{PAPERS}">Research papers ↗</a></h2>
+        <p>Drafts on one-way functions, meta-complexity and circuit-complexity barriers, each with its review status.</p></aside>''' if name==FEATURED else ''
+        render(path,title,desc,f'''<nav><a href="/">← All projects</a>
         <a href="{url}">{name} on GitHub ↗</a></nav>
-        <div class="readme">{content}</div>''')
+        {callout}<div class="readme">{content}</div>''')
     else:
         topics = ' · '.join(map(esc,r['topics']))
         render(path,name,desc,f"""<a href="/">← All projects</a><h1>{name}</h1><p>{esc(desc)}</p>

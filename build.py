@@ -1,4 +1,5 @@
 from readmes import readme, AUTH
+from papers import papers as render_papers, KATEX, LOCAL as PAPERS
 from html import escape as esc
 from pathlib import Path
 from subprocess import check_output
@@ -29,14 +30,13 @@ fallback = {
 urls = [base]
 FEATURED = 'owf-research'
 TITLES = {FEATURED: 'owf-research: one-way functions and provability in True₀, in Lean 4'}
-PAPERS = f'https://github.com/nickroci/{FEATURED}/tree/main/papers'
-def render(path, title, summary, body):
+def render(path, title, summary, body, head=''):
     folder = out / path
     folder.mkdir(parents=True,exist_ok=True)
     (folder/'index.html').write_text(f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)} · Nicholas Holden</title><link rel="canonical" href="{base}{path}">
-<meta name="description" content="{esc(summary)}"><link rel="stylesheet" href="/style.css">
+<meta name="description" content="{esc(summary)}"><link rel="stylesheet" href="/style.css">{head}
 <header><a href="/">Nicholas Holden</a><a href="https://github.com/nickroci">GitHub ↗</a></header>
 <main>{body}</main><footer><a href="https://github.com/nickroci/nickroci.github.io">Directory source ↗</a> · Updated daily</footer></html>""")
 
@@ -48,18 +48,30 @@ for name,r in sorted(repos.items(),key=lambda item:(item[0]==FEATURED,item[1]['p
     if not desc or desc==name:
         desc = fallback.get(name, f'Public GitHub repository for {name}.')
     title = TITLES.get(name, name)
-    papers = f'<p><a href="{PAPERS}">Research papers ↗</a></p>' if name==FEATURED else ''
+    papers = f'<p><a href="{PAPERS}">Research papers →</a></p>' if name==FEATURED else ''
     info = ' · '.join(filter(None,['Featured' if name==FEATURED else '','Fork' if r['fork'] else 'Project',r['language'],'Archived' if r['archived'] else '',r['pushed_at'][:10]]))
     rows.append(f'<article><small>{esc(info)}</small><h2><a href="/{path}">{esc(title)} →</a></h2><p>{esc(desc)}</p>{papers}</article>')
     url = 'https://github.com/nickroci/'+name
     content = readme(r)
     print(name, 'README' if content else 'summary')
+    if name==FEATURED and content:
+        # Point the README's links into papers/ at the rendered pages on this site.
+        content = re.sub(r'https://github\.com/nickroci/owf-research/(?:blob|tree)/[^/"]+/papers(?:/README\.md|/)?(?=["#])', PAPERS, content)
+        content = re.sub(r'https://github\.com/nickroci/owf-research/blob/[^/"]+/papers/([A-Za-z0-9_-]+)\.md(?=["#])', PAPERS+r'\1/', content)
     if content:
-        callout = f'''<aside><small>Start here</small><h2><a href="{PAPERS}">Research papers ↗</a></h2>
+        callout = f'''<aside><small>Start here</small><h2><a href="{PAPERS}">Research papers →</a></h2>
         <p>Drafts on one-way functions, meta-complexity and circuit-complexity barriers, each with its review status.</p></aside>''' if name==FEATURED else ''
         render(path,title,desc,f'''<nav><a href="/">← All projects</a>
         <a href="{url}">{name} on GitHub ↗</a></nav>
         {callout}<div class="readme">{content}</div>''')
+    if name==FEATURED:
+        for slug,(ptitle,html) in render_papers(r).items():
+            ppath = f'{FEATURED}/papers/' + (f'{slug}/' if slug else '')
+            urls.append(base+ppath)
+            up = f'<a href="{PAPERS}">← All papers</a>' if slug else f'<a href="/{FEATURED}/">← {FEATURED}</a>'
+            render(ppath, ptitle, desc, f'''<nav>{up}
+            <a href="https://github.com/nickroci/{FEATURED}/blob/{r['default_branch']}/papers/{slug+'.md' if slug else 'README.md'}">Source on GitHub ↗</a></nav>
+            <div class="readme paper">{html}</div>''', KATEX)
     else:
         topics = ' · '.join(map(esc,r['topics']))
         render(path,name,desc,f"""<a href="/">← All projects</a><h1>{name}</h1><p>{esc(desc)}</p>
@@ -85,4 +97,5 @@ print(len(rows),'public projects')
 if 'owf-research' in repos:
     owf = out/'owf-research'
     (owf/file).write_bytes((out/file).read_bytes())
-    (owf/'sitemap.xml').write_text('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+base+'owf-research/</loc></url></urlset>')
+    (owf/'sitemap.xml').write_text('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(f'<url><loc>{u}</loc></url>' for u in urls if u.startswith(base+'owf-research/'))+'</urlset>')
+    (owf/'style.css').write_bytes((out/'style.css').read_bytes())

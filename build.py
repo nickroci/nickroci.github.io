@@ -1,4 +1,4 @@
-from readmes import readme
+from readmes import readme, AUTH
 from html import escape as esc
 from pathlib import Path
 from subprocess import check_output
@@ -10,7 +10,7 @@ out.mkdir(exist_ok=True)
 repos = {}
 page = 1
 while True:
-    batch = json.loads(check_output(['curl','-fsSL','--retry','3',
+    batch = json.loads(check_output(['curl','-fsSL','--retry','3',*AUTH,
         f'https://api.github.com/users/nickroci/repos?type=owner&per_page=100&page={page}']))
     for r in batch:
         if r['visibility']=='public' and not r['private'] and r['owner']['login']=='nickroci':

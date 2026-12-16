@@ -2,6 +2,10 @@ from subprocess import check_output
 from urllib.parse import urljoin, quote
 from bs4 import BeautifulSoup
 import nh3
+import os
+
+# Authenticated API calls avoid the 60/hour unauthenticated limit on shared runner IPs.
+AUTH = ['-H', f"Authorization: Bearer {os.environ['GH_TOKEN']}"] if os.environ.get('GH_TOKEN') else []
 
 def readme(repo):
     name = repo['name']
@@ -10,7 +14,7 @@ def readme(repo):
     if name == 'tgext.djangoforms':
         directories.append('turbodjangoforms/')
     for directory in directories:
-        response = check_output(['curl', '-sSL', '--retry', '3', '-H',
+        response = check_output(['curl', '-sSL', '--retry', '3', *AUTH, '-H',
             'Accept: application/vnd.github.html+json', '-w', '%{http_code}',
             (endpoint + '/' + directory).rstrip('/')])
         if response[-3:] == b'404':
